@@ -11,14 +11,21 @@ MathSite.register({
     { id: 'a1', label: 'Угол прямой 1', min: 0, max: 180, step: 1, value: 30, unit: '°' },
     { id: 'a2', label: 'Угол прямой 2', min: 0, max: 180, step: 1, value: 120, unit: '°' }
   ],
-  info: [
-    { title: 'О сцене', html: '<p>Две прямые заданы точкой и направлением: <code>P + t·u</code>, где <code>u = (cos α, sin α)</code>. Колесо мыши — масштаб, перетаскивание — сдвиг.</p>' },
-    { title: 'Пересечение', html: '<p>Прямые параллельны, если <code>u₁ × u₂ = 0</code>. Иначе <code>t = ((P₂−P₁) × u₂) / (u₁ × u₂)</code>, точка — <code>P₁ + t·u₁</code>.</p>' }
+  // Панель справа: функция вызывается после каждого update, v — значения параметров.
+  info: v => [
+    { title: 'О сцене', html: '<p>Две прямые заданы точкой и направлением: $P + t\\,u$, $u = (\\cos\\alpha, \\sin\\alpha)$. <b>Нажмите на формулу</b> или на объект в сцене. Колесо мыши — масштаб, перетаскивание — сдвиг.</p>' },
+    { title: 'Уравнения прямых', formulas: [
+      { label: 'Прямая 1 · точка (−2; −1)', tex: String.raw`\sin\alpha_1\,(x+2)-\cos\alpha_1\,(y+1)=0`, target: 'line1', color: '#5aa9ff', note: '$\\alpha_1 = ' + v.a1 + '^\\circ$' },
+      { label: 'Прямая 2 · точка (2; 1)', tex: String.raw`\sin\alpha_2\,(x-2)-\cos\alpha_2\,(y-1)=0`, target: 'line2', color: '#ff9f43', note: '$\\alpha_2 = ' + v.a2 + '^\\circ$' }
+    ] },
+    { title: 'Пересечение', formulas: [
+      { label: 'Параметр точки пересечения', tex: String.raw`t=\frac{(P_2-P_1)\times u_2}{u_1\times u_2}`, target: 'point', color: '#4ade80', note: 'при $u_1\\times u_2 = 0$ прямые параллельны' }
+    ] }
   ],
   build({ B, root, mat }) {
-    const line = c => { const m = B.MeshBuilder.CreateBox('l', { width: 60, height: .06, depth: .02 }); m.parent = root; m.material = mat(c, 1, true); return m; };
-    const l1 = line('#5aa9ff'), l2 = line('#ff9f43'), P1 = [-2, -1], P2 = [2, 1];
-    const dot = B.MeshBuilder.CreateDisc('p', { radius: .15, tessellation: 32 }); dot.parent = root; dot.material = mat('#4ade80', 1, true); dot.position.z = -.05;
+    const line = (c, n) => { const m = B.MeshBuilder.CreateBox('line', { width: 60, height: .06, depth: .02 }); m.name = n; m.parent = root; m.material = mat(c, 1, true); return m; };
+    const l1 = line('#5aa9ff', 'line1'), l2 = line('#ff9f43', 'line2'), P1 = [-2, -1], P2 = [2, 1];
+    const dot = B.MeshBuilder.CreateDisc('point', { radius: .15, tessellation: 32 }); dot.parent = root; dot.material = mat('#4ade80', 1, true); dot.position.z = -.05;
     return {
       update({ a1, a2 }) {
         const r1 = a1 * Math.PI / 180, r2 = a2 * Math.PI / 180;

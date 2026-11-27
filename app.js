@@ -4,17 +4,21 @@
 const B = BABYLON, $ = s => document.querySelector(s), V3 = (x, y, z) => new B.Vector3(x, y, z), rad = Math.PI / 180;
 
 /* ---------- общая 3D-сцена ---------- */
-const canvas = $('#c'), engine = new B.Engine(canvas, true), scene = new B.Scene(engine);
-scene.clearColor = new B.Color4(.03, .03, .04, 1);
+const canvas = $('#c'), engine = new B.Engine(canvas, true, { stencil: true }), scene = new B.Scene(engine);
+scene.clearColor = new B.Color4(.03, .03, .04, 1); scene.skipPointerMovePicking = true;
 const cam = new B.ArcRotateCamera('cam', -1.1, 1.1, 12, V3(0, 0, 0), scene);
-cam.lowerRadiusLimit = 3; cam.upperRadiusLimit = 30; cam.minZ = .1;
+cam.lowerRadiusLimit = 1.5; cam.upperRadiusLimit = 40; cam.minZ = .1;
+cam.wheelDeltaPercentage = .01; // зум пропорционален расстоянию: плавно и вблизи, и вдали
 new B.HemisphericLight('h', V3(.3, 1, -.5), scene).intensity = .8;
 new B.DirectionalLight('d', V3(-1, -2, 1), scene).intensity = .5;
 
+const GRID_DROP = 1; // сетка чуть ниже плоскости осей, чтобы линии не мерцали (z-fighting)
 const G = []; for (let i = -20; i <= 20; i++) G.push([V3(i, 0, -20), V3(i, 0, 20)], [V3(-20, 0, i), V3(20, 0, i)]);
 const grid = B.MeshBuilder.CreateLineSystem('grid', { lines: G }, scene); grid.color = new B.Color3(.3, .3, .34); grid.alpha = .6;
 const axes = [[V3(5, 0, 0), '#ff4d4d'], [V3(0, 5, 0), '#4dff66'], [V3(0, 0, 5), '#66a3ff']].map(([p, c]) => {
   const l = B.MeshBuilder.CreateLines('ax', { points: [V3(0, 0, 0), p] }, scene); l.color = B.Color3.FromHexString(c); return l; });
+
+grid.isPickable = false; axes.forEach(a => a.isPickable = false);
 
 /** Материал для сцен: mat('#ff9f43'), mat(цвет, прозрачность), mat(цвет, 1, true) — плоский без освещения */
 const mat = (c, a = 1, flat = false) => {
@@ -31,7 +35,7 @@ const log = (t, k = '') => { const d = document.createElement('div'); d.classNam
 
 /* ---------- состояние ---------- */
 const scenes = MathSite.scenes.filter((s, i, a) => s.id && s.name && /^[23]d$/.test(s.mode) && typeof s.build === 'function' && a.findIndex(x => x.id === s.id) === i);
-let def, inst = {}, root, ctx, mode = '3d', vals = {}, zoom2 = 6, pan = [0, 0], visible = false, playing = false, lastKind = '';
+let def, inst = {}, root, ctx, mode = '3d', vals = {}, zoom2 = 6, pan = [0, 0], visible = false, playing = false, lastKind = '', sel = -1, fl = [], lit = [];
 
 /* ---------- камера: 3D — орбитальная, 2D — ортографическая (двигается только по XY, ось Z заблокирована) ---------- */
 const ortho = () => { if (mode !== '2d') return; const a = canvas.clientWidth / canvas.clientHeight;
@@ -48,16 +52,17 @@ function setMode(m) { mode = m; $('#seg').dataset.m = m; document.body.dataset.m
   document.querySelectorAll('#seg button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
   cam.detachControl(); cam.mode = m === '2d' ? B.Camera.ORTHOGRAPHIC_CAMERA : B.Camera.PERSPECTIVE_CAMERA;
   if (m === '3d') cam.attachControl(canvas, true);
-  grid.rotation.x = m === '2d' ? Math.PI / 2 : 0; grid.position.set(0, m === '2d' ? 0 : (def.floor || 0), m === '2d' ? .05 : 0); applyVis(); }
+  grid.rotation.x = m === '2d' ? Math.PI / 2 : 0; grid.position.set(0, m === '2d' ? 0 : (def.floor || 0) - GRID_DROP, m === '2d' ? .05 : 0); applyVis(); }
 canvas.addEventListener('pointermove', e => { if (mode !== '2d' || !e.buttons) return; const k = 2 * zoom2 / canvas.clientHeight; pan[0] -= e.movementX * k; pan[1] += e.movementY * k; ortho(); });
-canvas.addEventListener('wheel', e => { if (mode !== '2d') return; e.preventDefault(); zoom2 = Math.min(40, Math.max(1, zoom2 * (e.deltaY > 0 ? 1.1 : .9))); ortho(); }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); /* колесо над сценой не прокручивает страницу */ if (mode !== '2d') return; zoom2 = Math.min(40, Math.max(1, zoom2 * (e.deltaY > 0 ? 1.1 : .9))); ortho(); }, { passive: false });
 
 /* ---------- загрузка сцены ---------- */
 function show(r) { const m = $('#msg');
   if (!r) { m.hidden = true; lastKind = ''; return; }
   m.hidden = false; m.className = 'callout ' + r[0]; m.innerHTML = `<i>${r[0] === 'ok' ? 'ⓘ' : '⚠'}</i> ${r[1]}`;
   if (r[0] !== lastKind && r[0] !== 'ok') log(r[1], r[0]); lastKind = r[0]; }
-const update = () => { try { show(inst.update && inst.update(vals)); } catch (e) { show(['err', 'Ошибка update: ' + e.message]); log('update: ' + e.message, 'err'); } };
+const update = () => { try { show(inst.update && inst.update(vals)); } catch (e) { show(['err', 'Ошибка update: ' + e.message]); log('update: ' + e.message, 'err'); }
+  if (typeof def.info === 'function') renderPanel(); applyHl(); };
 const buildSliders = () => { $('#sliders').innerHTML = (def.params || []).map(p => `<label>${p.label} <b id="v_${p.id}">${vals[p.id]}${p.unit || ''}</b><input type="range" min="${p.min}" max="${p.max}" step="${p.step || 1}" value="${vals[p.id]}" data-id="${p.id}"></label>`).join(''); };
 const setP = (id, v, quiet) => { const p = def.params.find(q => q.id === id), b = $('#v_' + id); vals[id] = +v; $(`input[data-id="${id}"]`).value = v; b.textContent = (+v) + (p.unit || '');
   if (!quiet) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); } };
@@ -66,14 +71,14 @@ const renderMenu = () => { $('#menu').innerHTML = scenes.filter(s => s.mode === 
 function load(id) {
   const next = scenes.find(s => s.id === id); if (!next) return;
   try { inst.dispose && inst.dispose(); } catch (e) { log('dispose: ' + e.message, 'err'); }
-  def = next; root && root.dispose(); root = new B.TransformNode('root', scene);
+  sel = -1; clearHl(); def = next; root && root.dispose(); root = new B.TransformNode('root', scene);
   vals = {}; (def.params || []).forEach(p => vals[p.id] = p.value);
   ctx = { B, scene, root, cam, canvas, mat, log, values: vals, refresh: update };
   setMode(def.mode); resetCam();
   canvas.classList.remove('swap'); void canvas.offsetWidth; canvas.classList.add('swap');
   $('#title').textContent = def.name + (def.author ? ' · ' + def.author : '');
   $('#legend').innerHTML = (def.legend || []).map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('');
-  buildSliders(); renderMenu(); show(null);
+  buildSliders(); renderMenu(); renderPanel(); show(null);
   try { inst = def.build(ctx) || {}; } catch (e) { inst = {}; show(['err', 'Ошибка сцены: ' + e.message]); return; }
   update();
 }
@@ -81,7 +86,7 @@ const switchMode = m => { const s = scenes.find(x => x.mode === m); return s ? (
 
 /* ---------- команды консоли (сцена может добавлять свои через def.commands) ---------- */
 const core = {
-  help: () => 'ядро: help, cls, mode [2d|3d], scenes, scene <id>, params, set <параметр> <значение>, reset, run, ' + (mode === '2d' ? 'view reset, zoom <n>' : 'view top|front|side|reset, zoom <n>, rotate <°>') + '\nсцена: ' + (Object.keys(def.commands || {}).join(', ') || '—') + '\nклавиши: ↑/↓ история · ` открыть/закрыть консоль · Esc закрыть окно или консоль',
+  help: () => 'ядро: help, cls, mode [2d|3d], scenes, scene <id>, params, set <параметр> <значение>, reset, run, ' + (mode === '2d' ? 'view reset, zoom <n>' : 'view top|front|side|reset, zoom <n>, rotate <°>') + '\nсцена: ' + (Object.keys(def.commands || {}).join(', ') || '—') + '\nклавиши: ↑/↓ история · ` открыть/закрыть консоль · Esc закрыть консоль',
   cls: () => { logEl.textContent = ''; },
   mode: ([m]) => !m ? 'режим: ' + mode : /^[23]d$/.test(m) ? (m === mode ? 'уже в ' + m : switchMode(m)) : ['err', 'mode 2d | mode 3d'],
   scenes: () => scenes.map(s => `${s.id}  [${s.mode}]  ${s.name}`).join('\n'),
@@ -116,7 +121,7 @@ const setCon = (o, focus) => { $('#console').classList.toggle('open', o); $('#co
 const conToggle = () => setCon(!$('#console').classList.contains('open'), true);
 $('#conBtn').onclick = conToggle; $('#conClose').onclick = () => setCon(false);
 addEventListener('keydown', e => {
-  if (e.key === 'Escape') { $('#modal').classList.remove('open'); if (document.activeElement.id === 'cin') setCon(false); }
+  if (e.key === 'Escape' && document.activeElement.id === 'cin') setCon(false);
   if (e.key === '`' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); conToggle(); } });
 
 /* ---------- интерфейс ---------- */
@@ -128,10 +133,30 @@ $('#ddBtn').onclick = e => { e.stopPropagation(); $('#dd').classList.toggle('ope
 document.onclick = () => $('#dd').classList.remove('open');
 $('#dd').onclick = e => { const li = e.target.closest('li'); li && li.dataset.cmd && exec(li.dataset.cmd); };
 ['#chkGrid', '#chkAxes', '#chkRot'].forEach(s => $(s).onchange = applyVis);
-$('#infoBtn').onclick = () => { $('#mtitle').textContent = 'Пояснения · ' + def.name;
-  $('#mbody').innerHTML = (def.info || [{ title: 'Нет пояснений', html: '<p>Для этой сцены пояснения не заданы.</p>' }]).map(s => `<section><h3>${s.title}</h3>${s.html}</section>`).join('');
-  $('#modal').classList.add('open'); };
-$('#modal').onclick = e => { if (e.target.id === 'modal' || e.target.closest('#mclose')) $('#modal').classList.remove('open'); };
+/* ---------- панель пояснений: формулы (KaTeX) и подсветка объектов ---------- */
+const hl = new B.HighlightLayer('hl', scene);
+const texS = (t, d) => window.katex ? katex.renderToString(t, { displayMode: d, throwOnError: false }) : `<code>${t}</code>`;
+const tex = h => (h || '').replace(/\$\$([^$]+)\$\$|\$([^$]+)\$/g, (m, a, b) => texS(a || b, !!a)); // $...$ и $$...$$ в тексте
+const clearHl = () => { hl.removeAllMeshes(); lit.forEach(m => m._oc && (m.color = m._oc)); lit = []; };
+const applyHl = () => { clearHl(); const f = fl[sel]; if (!f || !f.target || !root) return;
+  const c = B.Color3.FromHexString(f.color || '#ffd54a'), t = [].concat(f.target);
+  root.getChildMeshes().forEach(m => { if (!t.includes(m.name)) return; lit.push(m);
+    if (m instanceof B.LinesMesh) { m._oc = m._oc || m.color.clone(); m.color = c; } else hl.addMesh(m, c); }); };
+const select = i => { sel = i; applyHl(); document.querySelectorAll('#pbody .fx').forEach(x => x.classList.toggle('on', +x.dataset.i === sel));
+  const el = document.querySelector('#pbody .fx.on'); el && el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+function renderPanel() {
+  let raw; try { raw = typeof def.info === 'function' ? def.info(vals) : def.info; } catch (e) { log('info: ' + e.message, 'err'); }
+  const secs = raw && raw.length ? raw : [{ title: 'Нет пояснений', html: '<p>Для этой сцены пояснения не заданы.</p>' }]; fl = [];
+  $('#ptitle').textContent = def.name;
+  $('#pbody').innerHTML = secs.map(s => `<section><h3>${s.title || ''}</h3>${tex(s.html)}${(s.formulas || []).map(f => { const i = fl.push(f) - 1, tg = f.target ? 'button' : 'div';
+    return `<${tg} class="fx${f.target ? '' : ' static'}${i === sel ? ' on' : ''}" data-i="${i}" style="--c:${f.color || '#ffd54a'}">${f.label ? `<span class="lab">${f.label}</span>` : ''}<span class="tex"></span>${f.note ? `<small>${tex(f.note)}</small>` : ''}</${tg}>`; }).join('')}</section>`).join('');
+  document.querySelectorAll('#pbody .tex').forEach((el, i) => { el.innerHTML = texS(fl[i].tex || '', true); });
+}
+$('#pbody').onclick = e => { const b = e.target.closest('button.fx'); b && select(+b.dataset.i === sel ? -1 : +b.dataset.i); };
+// щелчок по объекту сцены выделяет его формулу, щелчок по пустому месту снимает выделение
+scene.onPointerObservable.add(pi => { if (pi.type !== B.PointerEventTypes.POINTERTAP || !def) return;
+  const n = pi.pickInfo && pi.pickInfo.hit ? pi.pickInfo.pickedMesh.name : null;
+  select(n ? fl.findIndex(f => f.target && [].concat(f.target).includes(n)) : -1); });
 /* волна-отклик на нажатие */
 document.addEventListener('pointerdown', e => { const t = e.target.closest('.btn,.cc,#menu li,.seg button'); if (!t) return;
   const r = t.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2, s = document.createElement('span'); s.className = 'rip';
@@ -143,6 +168,7 @@ engine.runRenderLoop(() => {
   if (!visible || !def) return;
   if (playing && def.params && def.params[0]) { const p = def.params[0]; setP(p.id, +(p.min + (Math.sin(performance.now() / 1500) + 1) / 2 * (p.max - p.min)).toFixed(2), true); update(); }
   if (inst.tick) try { inst.tick(engine.getDeltaTime() / 1000); } catch (e) { log('tick: ' + e.message, 'err'); inst.tick = null; }
+  if (sel >= 0) hl.blurHorizontalSize = hl.blurVerticalSize = .9 + .5 * Math.sin(performance.now() / 250); // пульсация подсветки
   scene.render();
 });
 addEventListener('resize', () => { engine.resize(); ortho(); });

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Проект группы 251-323</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="styles.css">
 <!-- Реестр сцен. Должен стоять ДО файлов сцен. Не удалять. -->
 <script>window.MathSite={scenes:[],register(s){this.scenes.push(s)}};</script>
@@ -72,16 +73,15 @@
       <label class="cline">&gt;<input id="cin" autocomplete="off" spellcheck="false" placeholder="введите команду…"></label>
     </section>
   </main>
+
+  <aside class="side card">
+    <div class="label">ПОЯСНЕНИЯ · <span id="ptitle"></span></div>
+    <div id="pbody"></div>
+  </aside>
 </div>
 
-<button class="fab" id="infoBtn">? Инфо / Пояснения</button>
-<div class="modal" id="modal">
-  <div class="win">
-    <header><h2 id="mtitle"></h2><button class="x" id="mclose" aria-label="Закрыть">✕</button></header>
-    <div class="cols" id="mbody"></div>
-  </div>
-</div>
 
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script src="https://cdn.babylonjs.com/babylon.js"></script>
 <!-- ===== СЦЕНЫ: добавляйте свою строкой <script src="scenes/ваш_файл.js"></script> ===== -->
 <script src="scenes/example3d.js"></script>
