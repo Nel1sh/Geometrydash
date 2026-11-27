@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Проект группы 251-323</title>
+<link rel="stylesheet" href="styles.css">
+<!-- Реестр сцен. Должен стоять ДО файлов сцен. Не удалять. -->
+<script>window.MathSite={scenes:[],register(s){this.scenes.push(s)}};</script>
+</head>
+<body>
+<div class="bg">
+  <i></i><i></i><i></i>
+  <b style="--x:8%;--s:4rem;--t:26s;--d:-3s">∑</b>
+  <b style="--x:24%;--s:3rem;--t:32s;--d:-14s">∫</b>
+  <b style="--x:46%;--s:5rem;--t:38s;--d:-22s">π</b>
+  <b style="--x:68%;--s:3.5rem;--t:29s;--d:-9s">√</b>
+  <b style="--x:88%;--s:4.5rem;--t:35s;--d:-18s">∞</b>
+</div>
+
+<header class="top">
+  <h1>Проект группы 251-323</h1>
+  <p>На этом сайте вы можете увидеть представление различных математических задач</p>
+  <a class="down" href="#scene">Прокрутите вниз ⌄</a>
+</header>
+
+<div class="layout reveal" id="scene">
+  <nav class="menu card">
+    <div class="label">МАТЕМАТИЧЕСКИЕ ЗАДАЧИ</div>
+    <div class="seg" id="seg" data-m="3d"><button data-m="2d">2D</button><button data-m="3d">3D</button><i></i></div>
+    <ul id="menu"></ul>
+  </nav>
+
+  <main class="main card">
+    <div class="crumb" id="title"></div>
+    <canvas id="c"></canvas>
+    <div class="legend" id="legend"></div>
+
+    <div class="row">
+      <button class="btn primary" id="play">Воспроизвести</button>
+      <div class="dd" id="dd">
+        <button class="btn light" id="ddBtn">Опции ⌄</button>
+        <ul class="pop">
+          <li data-cmd="view reset">Сбросить камеру <kbd>view reset</kbd></li>
+          <li class="sep"></li>
+          <li class="sub" data-only="3d">Ещё <kbd>›</kbd>
+            <ul class="pop">
+              <li data-cmd="view top">Вид сверху</li>
+              <li data-cmd="view front">Вид спереди</li>
+              <li data-cmd="view side">Вид сбоку</li>
+            </ul>
+          </li>
+          <li class="sep" data-only="3d"></li>
+          <li class="danger" data-cmd="reset">Сбросить параметры <kbd>reset</kbd></li>
+        </ul>
+      </div>
+      <button class="btn" id="conBtn">⌨ Консоль</button>
+      <div class="sliders" id="sliders"></div>
+    </div>
+
+    <div class="checks">
+      <label class="cc">Сетка <input type="checkbox" id="chkGrid" checked></label>
+      <label class="cc">Оси координат <input type="checkbox" id="chkAxes" checked></label>
+      <label class="cc" data-only="3d">Вращение камеры <input type="checkbox" id="chkRot"></label>
+    </div>
+
+    <div class="callout" id="msg" hidden></div>
+
+    <section class="console" id="console">
+      <div class="chead"><b>▮ Консоль</b><span>help — команды · ↑ ↓ — история · ` — открыть/закрыть</span><button class="x" id="conClose" aria-label="Закрыть консоль">✕</button></div>
+      <div id="clog"></div>
+      <label class="cline">&gt;<input id="cin" autocomplete="off" spellcheck="false" placeholder="введите команду…"></label>
+    </section>
+  </main>
+</div>
+
+<button class="fab" id="infoBtn">? Инфо / Пояснения</button>
+<div class="modal" id="modal">
+  <div class="win">
+    <header><h2 id="mtitle"></h2><button class="x" id="mclose" aria-label="Закрыть">✕</button></header>
+    <div class="cols" id="mbody"></div>
+  </div>
+</div>
+
+<script src="https://cdn.babylonjs.com/babylon.js"></script>
+<!-- ===== СЦЕНЫ: добавляйте свою строкой <script src="scenes/ваш_файл.js"></script> ===== -->
+<script src="scenes/example3d.js"></script>
+<script src="scenes/example2d.js"></script>
+<!-- ===== конец списка сцен ===== -->
+<script src="app.js"></script>
+</body>
+</html>
