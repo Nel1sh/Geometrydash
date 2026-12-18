@@ -144,13 +144,34 @@ const applyHl = () => { clearHl(); const f = fl[sel]; if (!f || !f.target || !ro
     if (m instanceof B.LinesMesh) { m._oc = m._oc || m.color.clone(); m.color = c; } else hl.addMesh(m, c); }); };
 const select = i => { sel = i; applyHl(); document.querySelectorAll('#pbody .fx').forEach(x => x.classList.toggle('on', +x.dataset.i === sel));
   const el = document.querySelector('#pbody .fx.on'); el && el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); };
+/* Умное обновление DOM: меняются только те узлы, которые реально отличаются.
+   Благодаря этому панель не «перестраивается» на каждом кадре анимации (нет мерцания, прокрутка и фокус сохраняются). */
+function morph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return a.replaceWith(b);
+  if (a.nodeType === 3 || a.nodeType === 8) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  for (const at of [...a.attributes]) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+  for (const at of [...b.attributes]) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+  const x = [...a.childNodes], y = [...b.childNodes], n = Math.min(x.length, y.length);
+  for (let i = 0; i < n; i++) morph(x[i], y[i]);
+  for (let i = n; i < y.length; i++) a.append(y[i]);
+  for (let i = n; i < x.length; i++) x[i].remove();
+}
+let panelScene = null;
 function renderPanel() {
   let raw; try { raw = typeof def.info === 'function' ? def.info(vals) : def.info; } catch (e) { log('info: ' + e.message, 'err'); }
   const secs = raw && raw.length ? raw : [{ title: 'Нет пояснений', html: '<p>Для этой сцены пояснения не заданы.</p>' }]; fl = [];
   $('#ptitle').textContent = def.name;
-  $('#pbody').innerHTML = secs.map(s => `<section><h3>${s.title || ''}</h3>${tex(s.html)}${(s.formulas || []).map(f => { const i = fl.push(f) - 1, tg = f.target ? 'button' : 'div';
+  const nb = document.createElement('div');
+  nb.innerHTML = secs.map(s => `<section><h3>${s.title || ''}</h3>${tex(s.html)}${(s.formulas || []).map(f => { const i = fl.push(f) - 1, tg = f.target ? 'button' : 'div';
     return `<${tg} class="fx${f.target ? '' : ' static'}${i === sel ? ' on' : ''}" data-i="${i}" style="--c:${f.color || '#ffd54a'}">${f.label ? `<span class="lab">${f.label}</span>` : ''}<span class="tex"></span>${f.note ? `<small>${tex(f.note)}</small>` : ''}</${tg}>`; }).join('')}</section>`).join('');
-  document.querySelectorAll('#pbody .tex').forEach((el, i) => { el.innerHTML = texS(fl[i].tex || '', true); });
+  nb.querySelectorAll('.tex').forEach((el, i) => { el.innerHTML = texS(fl[i].tex || '', true); });
+  const pb = $('#pbody');
+  if (panelScene !== def.id) { pb.replaceChildren(...nb.childNodes); panelScene = def.id; pb.scrollTop = 0; return; } // новая сцена — строим с нуля
+  const top = pb.scrollTop, x = [...pb.childNodes], y = [...nb.childNodes], n = Math.min(x.length, y.length);
+  for (let i = 0; i < n; i++) morph(x[i], y[i]);
+  for (let i = n; i < y.length; i++) pb.append(y[i]);
+  for (let i = n; i < x.length; i++) x[i].remove();
+  pb.scrollTop = top;
 }
 $('#pbody').onclick = e => { const b = e.target.closest('button.fx'); b && select(+b.dataset.i === sel ? -1 : +b.dataset.i); };
 // щелчок по объекту сцены выделяет его формулу, щелчок по пустому месту снимает выделение
