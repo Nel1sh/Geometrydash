@@ -147,7 +147,7 @@
         label: 'Условие пустой сферы',
         tex: String.raw`\lVert P-O\rVert \ge R`,
         note: '$O$ и $R$ — центр и радиус описанной сферы, $P$ — любая исходная точка.',
-        target: ['triangulation3d', 'circ3d'], color: '#92d8ff'
+        target: 'triangulation3d', color: '#92d8ff'
       }, {
         label: 'Выбор четвёртой вершины для грани abc',
         tex: String.raw`h(P)=\frac{\lVert q\rVert^2-2\,\vec c\cdot q}{2\,(\vec n\cdot q)}\ \to\ \min`,
@@ -171,7 +171,11 @@
       // описанная сфера текущего тетраэдра и начальная грань (для пошагового объяснения)
       const sphere = B.MeshBuilder.CreateSphere('circ3d', { diameter: 2, segments: 14 }, scene);
       sphere.parent = root; sphere.isPickable = false; sphere.setEnabled(false);
-      sphere.material = mat('#92d8ff', .45, true); sphere.material.wireframe = true;
+      const sphereMat = mat('#92d8ff', .14, true);
+      sphereMat.wireframe = true;
+      sphereMat.transparencyMode = B.Material.MATERIAL_ALPHABLEND;
+      sphereMat.disableDepthWrite = true;
+      sphere.material = sphereMat;
       const startTri = B.MeshBuilder.CreateLines('startFace', { points: Array.from({ length: 4 }, () => B.Vector3.Zero()), updatable: true }, scene);
       startTri.parent = root; startTri.color = B.Color3.FromHexString(stepColor); startTri.isPickable = false; startTri.setEnabled(false);
 
