@@ -18,6 +18,15 @@ const grid = B.MeshBuilder.CreateLineSystem('grid', { lines: G }, scene); grid.c
 const axes = [[V3(5, 0, 0), '#ff4d4d'], [V3(0, 5, 0), '#4dff66'], [V3(0, 0, 5), '#66a3ff']].map(([p, c]) => {
   const l = B.MeshBuilder.CreateLines('ax', { points: [V3(0, 0, 0), p] }, scene); l.color = B.Color3.FromHexString(c); return l; });
 
+/* Подписи осей X, Y, Z и начала координат O — общие для всех сцен (в файлах сцен их рисовать не нужно).
+   Буквы с тёмной обводкой читаются и на тёмном, и на светлом фоне; всегда повёрнуты к камере. */
+const axLabels = [['X', '#ff4d4d', V3(5.5, 0, 0)], ['Y', '#4dff66', V3(0, 5.5, 0)], ['Z', '#66a3ff', V3(0, 0, 5.5)], ['O', '#ffffff', V3(-.3, -.3, 0)]].map(([t, c, p]) => {
+  const tx = new B.DynamicTexture('axt' + t, { width: 128, height: 128 }, scene, true), g = tx.getContext();
+  tx.hasAlpha = true; g.font = 'bold 84px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(t, 64, 70); g.fillStyle = c; g.fillText(t, 64, 70); tx.update();
+  const m = new B.StandardMaterial('axm' + t, scene); m.emissiveTexture = tx; m.opacityTexture = tx; m.disableLighting = true; m.backFaceCulling = false;
+  const pl = B.MeshBuilder.CreatePlane('axlbl', { size: .8 }, scene); pl.material = m; pl.position = p; pl.billboardMode = B.Mesh.BILLBOARDMODE_ALL; pl.isPickable = false; return pl; });
+
 grid.isPickable = false; axes.forEach(a => a.isPickable = false);
 
 /** Материал для сцен: mat('#ff9f43'), mat(цвет, прозрачность), mat(цвет, 1, true) — плоский без освещения */
@@ -42,6 +51,7 @@ const ortho = () => { if (mode !== '2d') return; const a = canvas.clientWidth / 
   cam.orthoLeft = pan[0] - zoom2 * a; cam.orthoRight = pan[0] + zoom2 * a; cam.orthoTop = pan[1] + zoom2; cam.orthoBottom = pan[1] - zoom2; };
 const applyVis = () => { const is2 = mode === '2d';
   grid.setEnabled($('#chkGrid').checked); axes.forEach((a, i) => a.setEnabled($('#chkAxes').checked && !(is2 && i === 2)));
+  axLabels.forEach((l, i) => l.setEnabled($('#chkAxes').checked && !(is2 && i === 2)));
   cam.useAutoRotationBehavior = $('#chkRot').checked && !is2; if (cam.autoRotationBehavior) cam.autoRotationBehavior.idleRotationSpeed = .4;
 };
 const resetCam = () => { const v = def.camera || {}; cam.target = V3(0, 0, 0);
@@ -190,6 +200,7 @@ engine.runRenderLoop(() => {
   if (playing && def.params && def.params[0]) { const p = def.params[0]; setP(p.id, +(p.min + (Math.sin(performance.now() / 1500) + 1) / 2 * (p.max - p.min)).toFixed(2), true); update(); }
   if (inst.tick) try { inst.tick(engine.getDeltaTime() / 1000); } catch (e) { log('tick: ' + e.message, 'err'); inst.tick = null; }
   if (sel >= 0) hl.blurHorizontalSize = hl.blurVerticalSize = .9 + .5 * Math.sin(performance.now() / 250); // пульсация подсветки
+  const k = mode === '2d' ? zoom2 / 6 : cam.radius / 12; axLabels.forEach(l => l.scaling.setAll(Math.min(3, Math.max(.45, k)))); // буквы не растут и не тонут при масштабировании
   scene.render();
 });
 addEventListener('resize', () => { engine.resize(); ortho(); });

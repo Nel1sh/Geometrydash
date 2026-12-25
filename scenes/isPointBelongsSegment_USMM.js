@@ -1,12 +1,12 @@
 (() => {
   const params = [
-    { id: 'ax', label: 'X точки A', min: -10, max: 10, step: 0.1, value: -4 },
+    { id: 'ax', label: 'X точки A', min: -10, max: 10, step: 0.1, value: -5 },
     { id: 'ay', label: 'Y точки A', min: -10, max: 10, step: 0.1, value: 0 },
-    { id: 'az', label: 'Z точки A', min: -10, max: 10, step: 0.1, value: -2 },
-    { id: 'bx', label: 'X точки B', min: -10, max: 10, step: 0.1, value: 4 },
+    { id: 'az', label: 'Z точки A', min: -10, max: 10, step: 0.1, value: 0 },
+    { id: 'bx', label: 'X точки B', min: -10, max: 10, step: 0.1, value: 5 },
     { id: 'by', label: 'Y точки B', min: -10, max: 10, step: 0.1, value: 0 },
-    { id: 'bz', label: 'Z точки B', min: -10, max: 10, step: 0.1, value: 2 },
-    { id: 'cx', label: 'X точки C', min: -10, max: 10, step: 0.01, value: 0 },
+    { id: 'bz', label: 'Z точки B', min: -10, max: 10, step: 0.1, value: 0 },
+    { id: 'cx', label: 'X точки C', min: -10, max: 10, step: 0.01, value: -1 },
     { id: 'cy', label: 'Y точки C', min: -10, max: 10, step: 0.01, value: 0 },
     { id: 'cz', label: 'Z точки C', min: -10, max: 10, step: 0.01, value: 0 },
     { id: 'checkSegment_YuSMM', type: 'button', label: 'Случайный пример' }
@@ -14,216 +14,227 @@
 
   // Ядро макета строит ползунок для каждого переданного ему параметра.
   const coordinateParams = params.filter(p => p.type !== 'button');
-  const checkParam = params.find(p => p.type === 'button');
-
-  const radius = 0.27;
-  const tolerance = 1e-12;
-  let currentValues = Object.fromEntries(coordinateParams.map(p => [p.id, p.value]));
-
-  function calculate({ ax, ay, az, bx, by, bz, cx, cy, cz }) {
-    const u = [bx - ax, by - ay, bz - az];
-    const v = [cx - ax, cy - ay, cz - az];
-    const squared = u[0] ** 2 + u[1] ** 2 + u[2] ** 2;
-    const dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
-    const projection = squared === 0 ? 0 : dot / squared;
-    const t = Math.max(0, Math.min(1, projection));
-    const q = [ax + t * u[0], ay + t * u[1], az + t * u[2]];
-    const d = Math.hypot(cx - q[0], cy - q[1], cz - q[2]);
-    return { u, v, squared, dot, projection, t, q, d, hit: d <= radius + tolerance };
+  const eps = 1e-12;
+  const colors = ['#ff6347','#5aa9ff','#55dacf'];
+  const names = ['AB','AC','CB'];
+  const fmt = n => +n.toFixed(2) + '';
+  const number = n => fmt(n).replace('.', ',');
+  const xyz = (v,k) => [...'xyz'].map(i=>+v[k+i]);
+  function calculate(v) {
+    const A=xyz(v,'a'), B=xyz(v,'b'), C=xyz(v,'c');
+    const pairs=[[A,B],[A,C],[C,B]];
+    const lengths=pairs.map(([p,q])=>Math.hypot(...q.map((x,i)=>x-p[i])));
+    const [ab,ac,cb]=lengths;
+    const gap=Math.abs(ac+cb-ab);
+    const hit=gap<=eps;
+    const result='Точка C '+(hit?'':'не ')+'принадлежит отрезку AB.';
+    const color=hit?'#4ade80':'#ff9f43';
+    const compare=number(ac)+' + '+number(cb)+(hit?' = ':' > ')+number(ab);
+    const exact=lengths.every(x=>Math.abs(x-Math.round(x))<eps);
+    const summary=exact?compare:(+fmt(ac+cb)===+fmt(ab)&&!hit?'AC + CB > AB':number(ac+cb)+(hit?' ≈ ':' > ')+number(ab));
+    return {A,B,C,pairs,lengths,hit,result,color,summary,gap};
   }
-
-  const fmt = n => Number(n.toFixed(5)).toLocaleString('ru-RU', { maximumFractionDigits: 5 });
-  const point = coords => '(' + coords.map(fmt).join('; ') + ')';
-
-  function check(values) {
-    const { d, hit } = calculate(values);
-    const verdict = hit ? 'Попадание' : 'Промах';
-    return [hit ? 'ok' : 'warn', verdict + '. Расстояние от центра C до отрезка ≈ ' + fmt(d) + ', радиус шара ' + fmt(radius) + '.'];
+  function info(v) {
+    const c=calculate(v);
+    const formulas=names.map((name,i)=>{
+      const [p,q]=c.pairs[i];
+      // В подстановке показываем модули разностей, поскольку они возводятся в квадрат.
+      
+      const sub=q.map((x,j)=>number(Math.abs(x-p[j]))+'²');
+      const len=c.lengths[i];
+      return {label:(i+1)+'. Длина '+name, target:name,color:colors[i],
+        tex:String.raw`\small ${name}=\sqrt{\Delta x^2+\Delta y^2+\Delta z^2}`,
+        note:name+' = √('+sub.join(' + ')+')'+(+fmt(len)===len?' = ':' ≈ ')+number(len)};
+    });
+    formulas.push({label:'4. Проверка принадлежности',target:'C',color:c.color,
+      tex:'\\small |AC+CB-AB|\\le 10^{-12}',
+      note:c.summary+'. '+c.result+' Допуск учитывает погрешность вычислений. Сравниваем до округления.'});
+    return [{title:'О задаче',html:'Проверим, лежит ли точка C на отрезке AB. Если путь из A в B через C равен по длине AB, точка лежит на отрезке. Δx, Δy и Δz — разности координат двух точек.'},
+      {title:'Формулы',formulas}];
   }
-
-  function info(values = currentValues) {
-    const { u, v, squared, dot, projection, t, q, d, hit } = calculate(values);
+  let stage=0;
+  function steps(v) {
+    const c=calculate(v), f=info(v)[1].formulas;
+    const pt=p=>'('+p.map(number).join('; ')+')';
     return [
-      { title: 'О сцене', html: '<p class="usmm-intro">AB — отрезок, C — центр шара. Меняйте координаты ползунками или кнопкой «Случайный пример».</p>' },
-      { title: 'Формулы', formulas: [
-        { label: '1. Векторы AB и AC', tex: '\\vec u=B-A,\\quad \\vec v=C-A',
-          target: 'AB', color: '#ff6347', note: 'u ≈ ' + point(u) + ', v ≈ ' + point(v) + '.' },
-        { label: '2. Проекция на прямую AB',
-          tex: squared === 0 ? 'A=B,\\quad t=0' : 's=\\frac{\\vec v\\cdot\\vec u}{\\vec u\\cdot\\vec u}',
-          target: 'AB', color: '#ff6347',
-          note: squared === 0 ? 'Концы совпали, поэтому Q = A и t = 0.' :
-            's ≈ ' + fmt(dot) + ' / ' + fmt(squared) + ' ≈ ' + fmt(projection) + '. При s = 0 получаем A, при s = 1 — B.' },
-        { label: '3. Ближайшая точка Q',
-          tex: squared === 0 ? 'Q=A=B' : '\\begin{gathered}t=\\min(1,\\max(0,s))\\\\Q=A+t\\vec u\\end{gathered}',
-          target: ['AB', 'Q'], color: '#ff6347', note: 't ≈ ' + fmt(t) + ', Q ≈ ' + point(q) + '.' },
-        { label: '4. Расстояние от центра C до Q',
-          tex: 'd=\\sqrt{(\\Delta x)^2+(\\Delta y)^2+(\\Delta z)^2}',
-          target: ['C', 'dist'], color: '#ffcc33', note: 'Δx, Δy и Δz — координаты C − Q. Сейчас d ≈ ' + fmt(d) + '.' },
-        { label: '5. Пересечение или касание',
-          tex: 'd\\le R+\\varepsilon',
-          target: 'C', color: hit ? '#4ade80' : '#ff9f43',
-          note: (hit ? 'Попадание. ' : 'Промах. ') + 'R = 0,27, ε = 10⁻¹². При d = R шар касается отрезка.' }
-      ].map(f => ({ ...f, tex: '\\footnotesize ' + f.tex })) }
-    ];
+      {t:'Отрезок AB',d:'Даны точки A'+pt(c.A)+' и B'+pt(c.B)+'. Они являются концами отрезка AB.'},
+      {t:'Точка C',d:'Дана точка C'+pt(c.C)+'. Определим, лежит ли она на отрезке AB.'},
+      ...['Найдём длину AB по формуле расстояния между двумя точками в пространстве.',
+        'По той же формуле найдём расстояние от A до C.',
+        'Теперь вычислим расстояние от C до B.'].map((d,i)=>({t:'Длина '+names[i],d,fx:i,tex:f[i].note.replace(/√\((.*?)\)/,(_,r)=>'\\sqrt{'+r.replaceAll('²','^2')+'}').replace('≈','\\approx ')})),
+      {t:'Сравнение расстояний',d:'Сложим AC и CB и сравним сумму с длиной AB. '+c.summary+'.',fx:3,tex:'AC+CB'+(c.hit?'=':'>')+'AB'},
+      {t:'Результат',d:c.result,fx:3}
+    ].map((s,i)=>({...s,run(){stage=i+1;}}));
   }
-
-  // Старый макет вызывает info.map(...) и выводит только поле html.
-  info.map = callback => info(currentValues).map(section => section.formulas ? {
-    title: section.title, html: section.formulas.map(f => '<p><b>' + f.label + '</b><br>' + f.note + '</p>').join('')
-  } : section).map(callback);
-
   MathSite.register({
-    id: 'isPointBelongsSegment_YuSMM',
-    name: 'Проверка принадлежности точки к отрезку ЮСММ',
-    mode: '3d',
-    icon: '∈',
-    legend: [
-      ['#5aa9ff', 'Точка A'],
-      ['#55dacf', 'Точка B'],
-      ['#ffcc33', 'Шар C'],
-      ['#ff6347', 'Отрезок AB'],
-      ['#ffffff', 'Ближайшая точка Q'],
-      ['#ffe08a', 'Расстояние CQ']
-    ],
-    camera: { alpha: -1.1, beta: 1.1, radius: 16, target: [0, 0, 0] },
-    params: coordinateParams,
-    info,
-    // Пошаговое объяснение (кнопка «Воспроизвести»). fx — номер карточки формулы в панели справа.
-    steps: v => {
-      const c = calculate(v), R = radius, a = [v.ax, v.ay, v.az], b = [v.bx, v.by, v.bz], cc = [v.cx, v.cy, v.cz];
-      const clamp10 = x => Math.min(10, Math.max(-10, +x.toFixed(2)));
-      // демонстрация: если шар попал — уводим его от отрезка, если промах — возвращаем на отрезок
-      const away = c.hit ? { cy: clamp10(v.cy + 1.5) } : { cx: clamp10(c.q[0]), cy: clamp10(c.q[1]), cz: clamp10(c.q[2]) };
-      const c2 = calculate({ ...v, ...away });
-      return [
-        { t: 'Пустое пространство', d: 'Задача: проверить, касается ли шар отрезка. Сейчас по очереди появятся отрезок, шар и вспомогательные построения.', show: [] },
-        { t: 'Отрезок AB', d: `Отрезок задан концами $A${point(a)}$ и $B${point(b)}$.`, show: ['A', 'B', 'AB'], cam: { alpha: -1.1, beta: 1.1, radius: 12 } },
-        { t: 'Шар C', d: `Шар с центром $C${point(cc)}$ и радиусом $R = 0{,}27$. Вопрос: есть ли у шара общая точка с отрезком? Для этого найдём точку отрезка, ближайшую к центру шара, и сравним расстояние до неё с радиусом.`, show: ['C'] },
-        { t: 'Векторы AB и AC', d: `Сначала переходим к векторам от точки $A$: $\\vec u = B - A = ${point(c.u)}$ вдоль отрезка и $\\vec v = C - A = ${point(c.v)}$ к центру шара.`,
-          tex: String.raw`\vec u=B-A,\quad \vec v=C-A`, fx: 0 },
-        { t: 'Проекция центра на прямую AB', d: c.squared === 0 ? 'Концы отрезка совпали: он вырожден в точку, поэтому $t = 0$.' :
-            `Скалярное произведение показывает, как далеко вдоль $\\vec u$ «лежит» центр шара: $s = \\dfrac{\\vec v\\cdot\\vec u}{\\vec u\\cdot\\vec u} = \\dfrac{${fmt(c.dot)}}{${fmt(c.squared)}} \\approx ${fmt(c.projection)}$. При $s=0$ — это точка $A$, при $s=1$ — точка $B$.`,
-          tex: c.squared === 0 ? String.raw`A=B,\ t=0` : String.raw`s=\frac{\vec v\cdot\vec u}{\vec u\cdot\vec u}=${fmt(c.projection)}`, fx: 1 },
-        { t: 'Ближайшая точка Q', d: (c.projection < 0 ? 'Проекция вышла за конец $A$, поэтому берём $t = 0$: ближайшая точка — сам конец $A$. ' : c.projection > 1 ? 'Проекция вышла за конец $B$, поэтому берём $t = 1$: ближайшая точка — конец $B$. ' : 'Проекция попала внутрь отрезка, поэтому $t = s$. ') +
-            `Белая точка $Q${point(c.q)}$ — ближайшая к шару точка отрезка.`,
-          tex: String.raw`t=\min(1,\max(0,s))=${fmt(c.t)},\quad Q=A+t\,\vec u`, show: ['Q'], fx: 2 },
-        { t: 'Расстояние от C до Q', d: `Измеряем расстояние между центром шара и точкой $Q$ (жёлтая линия): $d \\approx ${fmt(c.d)}$.`,
-          tex: String.raw`d=\sqrt{(\Delta x)^2+(\Delta y)^2+(\Delta z)^2}\approx ${fmt(c.d)}`, show: ['dist'], fx: 3 },
-        { t: c.hit ? 'Вывод: попадание' : 'Вывод: промах', d: `Сравниваем $d \\approx ${fmt(c.d)}$ с радиусом $R = 0{,}27$. ` + (c.hit ? 'Расстояние не больше радиуса — шар касается отрезка или пересекает его.' : 'Расстояние больше радиуса — шар не достаёт до отрезка.'),
-          tex: String.raw`d\le R+\varepsilon\ \Rightarrow\ \text{${c.hit ? 'попадание' : 'промах'}}`, fx: 4 },
-        { t: c.hit ? 'Уводим шар от отрезка' : 'Возвращаем шар на отрезок', d: (c.hit ? 'Сместим шар на $1{,}5$ вверх по оси $Y$. ' : 'Передвинем центр шара в точку $Q$. ') + `Теперь $d \\approx ${fmt(c2.d)}$ — ` + (c2.hit ? 'попадание.' : 'промах.') + ' Жёлтая линия показывает расстояние в любой момент.',
-          set: away, tween: true, dur: 5200 }
-      ];
-    },
-    build({ B, scene, root, mat }) {
-      const panelStyle = document.createElement('style');
-      panelStyle.textContent = `
-        :is(section, article, div):has(> .usmm-intro),
-        :is(section, article, div):has(> .usmm-intro) ~ :is(section, article, div),
-        section:has(.usmm-intro) ~ section {
-          box-sizing: border-box;
-          min-width: 0;
-          max-width: 100%;
-          font-size: 13px;
-          line-height: 1.35;
-          overflow-wrap: anywhere;
-        }
-        .usmm-intro { margin: 0; font-size: 13px; line-height: 1.35; }
-        :is(section, article, div):has(> .usmm-intro) ~ * :is(p, small, [class*="note"], [class*="label"]),
-        section:has(.usmm-intro) ~ section :is(p, small, [class*="note"], [class*="label"]) {
-          font-size: 12px;
-          line-height: 1.3;
-          white-space: normal;
-        }
-        :is(section, article, div):has(> .usmm-intro) ~ * :is(.katex-display, mjx-container[display]),
-        section:has(.usmm-intro) ~ section :is(.katex-display, mjx-container[display]) {
-          margin-block: 0.2em;
-        }`;
-      document.head.append(panelStyle);
-      function createPoint(name, color, diameter, alpha = 1) {
-        const point = B.MeshBuilder.CreateSphere(name, { diameter, segments: 16 }, scene);
-        point.parent = root;
-        point.material = mat(color, alpha);
-        return point;
+    id:'isPointBelongsSegment_YuSMM',name:'Проверка принадлежности точки к отрезку ЮСММ',
+    mode:'3d',icon:'∈',params:coordinateParams,info,steps,
+    camera:{alpha:-1.1,beta:1.1,radius:16,target:[0,0,0]},
+    legend:[['#5aa9ff','A'],['#55dacf','B'],['#ffcc33','C'],['#ffffff','Центры'],...names.map((n,i)=>[colors[i],n])],
+    build({B,scene,root,mat,cam}) {
+      stage=0;
+      const panel=document.getElementById('pbody');
+      const rgb=x=>B.Color3.FromHexString(x);
+      const meshes=[];
+      function add(m,material) {
+        m.parent=root; m.material=material; meshes.push(m); return m;
       }
+      const balls=[...'ABC'].map((n,i)=>add(B.MeshBuilder.CreateSphere(n,{diameter:i===2?.54:.42,segments:24},scene),mat(['#5aa9ff','#55dacf','#ffcc33'][i],.29)));
+      const dots=balls.map((m,i)=>add(B.MeshBuilder.CreateSphere('center'+i,{diameter:.1},scene),mat('#ffffff',1,true)));
+      dots.forEach(m=>{m.renderingGroupId=1;m.isPickable=false;});
+      const lines=names.map((n,i)=>add(B.MeshBuilder.CreateCylinder(n,{height:1,diameter:.045},scene),mat(colors[i],1,true)));
 
-      const pointA = createPoint('A', '#5aa9ff', 0.42);
-      const pointB = createPoint('B', '#55dacf', 0.42);
-      const pointC = createPoint('C', '#ffcc33', 2 * radius, 0.6);
-      const ends = [pointA.position, pointB.position];
-      const segment = B.MeshBuilder.CreateLines('AB', { points: ends, updatable: true }, scene);
-      segment.parent = root;
-      segment.color = B.Color3.FromHexString('#ff6347');
-
-      // ближайшая к центру шара точка отрезка Q и линия расстояния CQ (нужны для пошагового объяснения)
-      const pointQ = createPoint('Q', '#ffffff', 0.34);
-      const tubePath = (p, q) => q.subtract(p).lengthSquared() < 1e-8 ? [p, p.add(new B.Vector3(0, 1e-3, 0))] : [p, q];
-      const dist = B.MeshBuilder.CreateTube('dist', { path: [B.Vector3.Zero(), new B.Vector3(0, 1, 0)], radius: 0.04, updatable: true }, scene);
-      dist.parent = root;
-      dist.material = mat('#ffe08a', 1, true);
-      dist.isPickable = false;
-
-      let nextHit = true;
-      function randomTenth(min, max) {
-        return (min * 10 + Math.floor(Math.random() * ((max - min) * 10 + 1))) / 10;
-      }
-
-      function generate() {
-        const a = { x: randomTenth(-4, -2), y: randomTenth(-2, 2), z: randomTenth(-3, 3) };
-        const b = { x: randomTenth(2, 4), y: randomTenth(-2, 2), z: randomTenth(-3, 3) };
-        const t = 0.2 + 0.6 * Math.random();
-        // Смещение до 0,2 остаётся внутри радиуса шара.
-        // Для промаха смещаем по Y минимум на 1 при |dy| ≤ |dx|.
-        const offset = (Math.random() < 0.5 ? -1 : 1) *
-          (nextHit ? randomTenth(0, 0.2) : randomTenth(1, 2));
-        const coordinates = { ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z,
-          cx: a.x + t * (b.x - a.x), cy: a.y + t * (b.y - a.y) + offset,
-          cz: a.z + t * (b.z - a.z) };
-        for (const { id } of coordinateParams) {
-          const input = document.querySelector('input[data-id="' + id + '"]');
-          input.value = coordinates[id].toFixed(2);
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-        nextHit = !nextHit;
-      }
-
-      const checkButton = document.createElement('button');
-      checkButton.id = checkParam.id;
-      checkButton.type = checkParam.type;
-      checkButton.textContent = checkParam.label;
-      checkButton.className = 'btn primary';
-      checkButton.onclick = generate;
-      document.getElementById('sliders').append(checkButton);
-
-      return {
-        update(values) {
-          currentValues = values;
-          pointA.position.set(values.ax, values.ay, values.az);
-          pointB.position.set(values.bx, values.by, values.bz);
-          pointC.position.set(values.cx, values.cy, values.cz);
-          pointB.setEnabled(!pointA.position.equals(pointB.position));
-          B.MeshBuilder.CreateLines('AB', { points: ends, instance: segment }, scene);
-          segment.refreshBoundingInfo();
-          const { q } = calculate(values);
-          pointQ.position.set(q[0], q[1], q[2]);
-          B.MeshBuilder.CreateTube(null, { path: tubePath(pointC.position.clone(), pointQ.position.clone()), radius: 0.04, instance: dist }, scene);
-
-          return check(values);
-        },
-        run(values) {
-          return check(values)[1];
-        },
-        reset() {
-          nextHit = true;
-        },
-        dispose() {
-          panelStyle.remove();
-          checkButton.onclick = null;
-          checkButton.remove();
-          for (const point of [pointA, pointB, pointC, pointQ]) {
-            point.material.dispose();
+      // Подписи выводятся поверх WebGL в экранных координатах.
+      const canvas=scene.getEngine().getRenderingCanvas();
+      const style=document.createElement('style');
+      style.textContent=`
+        .side:has(#pbody){max-height:none;position:relative;top:0}
+        #pbody{overflow:visible;gap:10px;font-size:13px;line-height:1.4;padding:12px}
+        #pbody .fx{padding:8px;margin-bottom:6px;overflow-wrap:anywhere}
+        #pbody .fx .lab,#pbody .fx small{font-size:13px;color:var(--tx)}
+        #pbody .tex,.anim-card .t,.tut .t-fm{overflow:visible;min-width:0}
+        .anim-card .t{font-size:13px;padding:3px 0}.anim-card{min-width:245px}
+        .tut .t-body,.tut .t-fm{min-width:0;grid-template-columns:minmax(0,1fr)}
+        .tut .t-txt{font-size:15px}
+        .tut .t-fm{font-size:clamp(12px,1.3vw,17px)}
+        .anim-card .katex-display,#pbody .katex-display{margin:.45em 0}
+      `;
+      document.head.append(style);
+      const tags=Array.from({length:4},(_,i)=>{
+        const el=document.createElement('span');
+        el.style.cssText='position:absolute;pointer-events:none;z-index:9;background:#101521;color:white;white-space:nowrap;line-height:1.25;border-radius:6px;box-shadow:0 1px 5px #0008;font:bold '+(i===3?19:17)+'px Arial;padding:'+(i===3?'6px 11px':'2px 6px');
+        canvas.parentElement.append(el);
+        return el;
+      });
+      const clamp=(v,l,h)=>Math.max(l,Math.min(v,h));
+      const offsets=[];
+      let frameStage=0;
+      // Проецируем после обновления камеры в том же кадре.
+      const observer=scene.onAfterRenderObservable.add(()=>{if(c) captions(frameStage);});
+      function captions(s) {
+        const w=canvas.clientWidth,h=canvas.clientHeight;
+        const project=p=>B.Vector3.Project(p,B.Matrix.IdentityReadOnly,scene.getTransformMatrix(),cam.viewport.toGlobal(w,h));
+        const points=balls.map(m=>project(m.position));
+        const used=points.slice(0,s===1?2:3).map(p=>[p.x-12,p.y-12,p.x+12,p.y+12]);
+        function place(i,p,text,color){
+          const el=tags[i];
+          el.hidden=p.z<0||p.z>1||p.x<0||p.x>w||p.y<0||p.y>h;
+          if(el.hidden)return;
+          if(el.textContent!==text)el.textContent=text;
+          el.style.color=color;
+          const a=el.offsetWidth,b=el.offsetHeight;
+          // Сохраняем сторону подписи. При сближении меняем только
+          // смещение относительно центра, без задержки движения самой точки.
+          const [dx,dy]=[[-26,-22],[26,-22],[0,-34],[0,-80]][i];
+          const old=offsets[i] || [dx,dy];
+          let best=Infinity, tx=dx, ty=dy;
+          for(const extra of [0,12,-12,24,-24,36,-36,48,-48]){
+            for(const lift of [0,12,24,36]){
+              const u=dx+extra,v=dy-lift;
+              const x=clamp(p.x+u-a/2,4,w-a-4),y=clamp(p.y+v-b/2,4,h-b-4);
+              let score=extra**2+lift**2+0.65*((u-old[0])**2+(v-old[1])**2);
+              for(const [l,t,r,d] of used){
+                const ox=Math.max(0,Math.min(x+a,r+4)-Math.max(x,l-4));
+                const oy=Math.max(0,Math.min(y+b,d+4)-Math.max(y,t-4));
+                score+=18*ox*oy;
+              }
+              if(score<best){best=score;tx=u;ty=v;}
+            }
           }
+          const k=Math.min(.25,4/Math.max(1,Math.hypot(tx-old[0],ty-old[1])));
+          const [u,v]=offsets[i]=[old[0]+k*(tx-old[0]),old[1]+k*(ty-old[1])];
+          const x=clamp(p.x+u-a/2,4,w-a-4),y=clamp(p.y+v-b/2,4,h-b-4);
+          el.style.left=(canvas.offsetLeft+canvas.clientLeft+x)+'px';
+          el.style.top=(canvas.offsetTop+canvas.clientTop+y)+'px';
+          used.push([x,y,x+a,y+b]);
         }
+        points.forEach((p,i)=>{
+          if(i===2&&s===1)tags[i].hidden=true;
+          else place(i,p,'ABC'[i],['#76bcff','#69f5e5',s>=6?c.color:'#ffda56'][i]);
+        });
+        if(s<3||s>6){tags[3].hidden=true;return;}
+        const j=s===6?0:s-3;
+        const [p,q]=c.pairs[j];
+        const text=s===6?c.summary:names[j]+(+fmt(c.lengths[j])===c.lengths[j]?' = ':' ≈ ')+number(c.lengths[j]);
+        place(3,project(B.Vector3.Center(new B.Vector3(...p),new B.Vector3(...q))),text,s===6?c.color:colors[j]);
+      }
+      let c,start=0,previous='';
+      const button=document.createElement('button');
+      button.type='button'; button.className='btn primary'; button.textContent=params[9].label;
+      document.getElementById('sliders').append(button);
+      button.onclick=()=>{
+
+        document.querySelector('.tut [data-a=stop]')?.click();
+        panel.querySelector('.fx.on')?.click();
+        const rnd=(l,h)=>Math.floor(Math.random()*(h-l+1))+l;
+        const sign=()=>rnd(0,1)?1:-1;
+        const hit=!c.hit;
+        // Попадание на отрезке или прямоугольный треугольник со сторонами 3, 4, 5.
+        const half=hit?rnd(3,5):rnd(3,4);
+        const mid=[rnd(-1,1),rnd(0,2),rnd(-2,2)];
+        const diagonal=hit&&rnd(0,1);
+        const shift=hit&&!diagonal?rnd(2-half,half-2):0;
+        const side=rnd(1,2);
+        const delta=sign()*(7-half);
+        const direction=[half,0,0];
+        if(diagonal){
+          direction[0]=4;
+          direction[side]=sign()*3;
+        }
+        const values={};
+        [...'xyz'].forEach((axis,i)=>{
+          values['a'+axis]=mid[i]-direction[i];
+          values['b'+axis]=mid[i]+direction[i];
+          values['c'+axis]=mid[i]+(i===0?shift:!hit&&i===side?delta:0);
+        });
+        for(const [key,value] of Object.entries(values)){
+          const el=document.querySelector('input[data-id="'+key+'"]');
+          el.value=value;
+          el.dispatchEvent(new Event('input',{bubbles:true}));
+        }
+        cam.setTarget(new B.Vector3(...mid));cam.radius=16;
+      };
+      function draw(){
+        if(!c)return;
+        const tutorial=panel.classList.contains('tut-on');
+        
+        const index=Number(panel.querySelector('.fx.on')?.dataset.i??-1);
+        const s=tutorial?stage:index<0?0:index+3;
+        if(s!==previous){start=performance.now();previous=s;}
+        const progress=Math.min(1,(performance.now()-start)/500);
+        balls.forEach((m,i)=>{
+          const active=s===1?i<2:s===2&&i===2;
+          const verdict=s>=6&&i===2;
+          m.setEnabled(s!==1||i!==2);
+          const d=dots[i];
+          d.setEnabled(m.isEnabled());
+          d.material.emissiveColor=rgb(verdict?c.color:active?'#ffeb64':'#ffffff');
+          d.scaling.setAll(Math.max(1,cam.radius/16)*(verdict?1.9:active?1.7:1.2));
+        });
+        lines.forEach((m,i)=>{
+          const [p,q]=c.pairs[i],len=c.lengths[i];
+          const focus=s===i+3||(s===6&&i>0);
+          const visible=focus||(i===0&&(!(s>=4&&s<=6)||!c.hit));
+          m.setEnabled(visible&&len>0);
+          if(!visible||!len)return;
+          const a=new B.Vector3(...p),dir=new B.Vector3(...q).subtract(a).normalize();
+          const l=len*((s===i+3||s===1)&&tutorial?Math.max(.001,progress):1);
+          m.position.copyFrom(a.add(dir.scale(l/2)));
+          const size=Math.max(focus?1.65:.65,cam.radius*(focus?.105:.045));
+          m.scaling.set(size,l,size);
+          const axis=B.Vector3.Cross(B.Vector3.Up(),dir);
+          m.rotationQuaternion=B.Quaternion.RotationAxis(axis.length()<1e-10?B.Vector3.Right():axis.normalize(),Math.acos(Math.max(-1,Math.min(1,dir.y))));
+        });
+        frameStage=s;
+      }
+      return {
+        update(v){
+          c=calculate(v);
+          [c.A,c.B,c.C].forEach((p,i)=>{balls[i].position.set(...p); dots[i].position.set(...p);});
+          draw(); return [c.hit?'ok':'warn',c.result+' '+c.summary];
+        },
+        tick:draw,run:v=>calculate(v).result,
+        dispose(){scene.onAfterRenderObservable.remove(observer);button.remove();style.remove();tags.forEach(el=>el.remove());meshes.forEach(m=>m.material.dispose());}
       };
     }
   });

@@ -49,7 +49,8 @@
 .tut .t-dots i.cur{background:#3c3d43}
 .tut .t-dots i.cur::after{content:"";position:absolute;inset:0;width:var(--p,0%);background:var(--acc)}
 .tut .t-dots i:hover{filter:brightness(1.3)}
-.tut.idle .t-dots,.tut.idle .t-nav{display:none}
+.tut.idle .t-dots,.tut.idle .t-nav,.tut.idle .t-ctl{display:none}
+.tut.idle{padding-bottom:12px}
 .tut select{color-scheme:dark}
 @keyframes tutIn{from{opacity:0;transform:translateY(8px)}}
 #pbody.tut-on .fx{display:none}
@@ -64,14 +65,13 @@
   bar.innerHTML = `<div class="t-top"><span class="t-badge"></span><span class="t-ttl"></span></div>
 <div class="t-body"><div class="t-txt"></div><div class="t-fm"></div></div>
 <div class="t-ctl"><button class="t-nav" data-a="prev" title="Предыдущий шаг" aria-label="Предыдущий шаг">⏮</button>
-<button data-a="toggle" title="Пауза / продолжить"></button>
 <button class="t-nav" data-a="next" title="Следующий шаг" aria-label="Следующий шаг">⏭</button>
 <div class="t-dots"></div>
 <button class="t-nav" data-a="stop" title="Остановить и вернуть сцену" aria-label="Остановить">■</button>
 <select class="t-nav" data-a="speed" title="Скорость" aria-label="Скорость"><option value="0.6">0.6×</option><option value="1" selected>1×</option><option value="1.6">1.6×</option><option value="2.5">2.5×</option></select></div>`;
   canvas.insertAdjacentElement('afterend', bar);
   const q = s => bar.querySelector(s), elBadge = q('.t-badge'), elTtl = q('.t-ttl'), elTxt = q('.t-txt'), elFm = q('.t-fm'),
-    elBody = q('.t-body'), elDots = q('.t-dots'), elToggle = q('[data-a=toggle]'), elSpeed = q('[data-a=speed]');
+    elBody = q('.t-body'), elDots = q('.t-dots'), elSpeed = q('[data-a=speed]');
 
   /* ---------- состояние ---------- */
   const T = { state: 'idle', i: 0, t: 0, n: 0, def: null, inst: null, base: null, managed: [], vis: [], born: {}, seen: new Set(), cur: -1, tw: null, ct: null, steps: [], last: 0 };
@@ -118,7 +118,7 @@
   const paintDots = () => [...elDots.children].forEach((d, k) => { d.classList.toggle('on', k < T.i || T.state === 'done'); d.classList.toggle('cur', k === T.i && T.state !== 'done'); if (k !== T.i) d.style.removeProperty('--p'); });
   const label = () => {
     const m = { idle: 'Воспроизвести', play: 'Пауза', pause: 'Продолжить', done: 'Повторить' };
-    playBtn.textContent = m[T.state]; elToggle.textContent = { idle: '▶ Воспроизвести', play: '⏸ Пауза', pause: '▶ Продолжить', done: '↻ Повторить' }[T.state];
+    playBtn.textContent = m[T.state];
     bar.classList.toggle('idle', T.state === 'idle'); bar.classList.toggle('done', T.state === 'done');
   };
   function showIdle() {
